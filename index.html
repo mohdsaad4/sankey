@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive MNB Research Landscape</title>
+    <!-- Import Plotly.js -->
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8fafc;
+        }
+        /* Custom scrollbar for table */
+        .table-container::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        .table-container::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        .table-container::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .table-container::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Fullscreen overrides */
+        :fullscreen {
+            background-color: white;
+            padding: 20px;
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-white shadow-sm p-4 z-10 shrink-0">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div>
+                <h1 class="text-xl font-bold text-gray-800">MNB Research Landscape <span id="total-count" class="text-gray-500 font-normal text-lg"></span></h1>
+                <p class="text-xs text-gray-500 mt-1">Interactive: Click on any <b>Node</b> or <b>Flow</b> to view papers.</p>
+            </div>
+            <span class="text-xs font-mono text-blue-600 bg-blue-50 px-3 py-1 rounded-full border border-blue-100">Gas &rarr; Mechanism &rarr; Application</span>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="flex-grow flex flex-col lg:flex-row overflow-hidden">
+        
+        <!-- Left/Top: Chart -->
+        <div class="w-full lg:w-3/5 h-1/2 lg:h-full p-4 flex flex-col">
+            <!-- Chart Wrapper with Relative Positioning for Button -->
+            <div id="chart-container" class="relative w-full h-full bg-white rounded-xl shadow-md border border-gray-200">
+                <!-- Fullscreen Button -->
+                <button id="fullscreen-btn" onclick="toggleFullScreen()" class="absolute top-3 right-3 p-2 bg-gray-50 hover:bg-gray-100 text-gray-600 rounded-lg shadow-sm border border-gray-200 transition-colors z-50" title="Toggle Fullscreen">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 4l-5-5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                    </svg>
+                </button>
+                <div id="sankey-chart" class="w-full h-full rounded-xl"></div>
+            </div>
+        </div>
+
+        <!-- Right/Bottom: Data Table -->
+        <div class="w-full lg:w-2/5 h-1/2 lg:h-full p-4 bg-gray-50 border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col">
+            <div class="bg-white rounded-xl shadow-md border border-gray-200 flex flex-col h-full overflow-hidden">
+                <!-- Table Header -->
+                <div class="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center shrink-0">
+                    <h2 id="table-title" class="font-semibold text-gray-700">Select a flow to view papers</h2>
+                    <span id="count-badge" class="text-xs bg-gray-200 text-gray-600 px-2 py-1 rounded-full hidden">0</span>
+                </div>
+                
+                <!-- Table Content -->
+                <div class="overflow-auto table-container p-0 flex-grow">
+                    <table class="w-full text-sm text-left">
+                        <thead class="text-xs text-gray-500 uppercase bg-gray-50 sticky top-0">
+                            <tr>
+                                <th scope="col" class="px-4 py-3 w-1/4">Citation</th>
+                                <th scope="col" class="px-4 py-3 w-3/4">Title & Context</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-body" class="divide-y divide-gray-100">
+                            <tr>
+                                <td colspan="2" class="px-6 py-8 text-center text-gray-400 italic">
+                                    Click elements in the diagram to filter the dataset.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // --- 1. The Dataset ---
+        const papersDb = [
+            // --- MICROPLASTICS (Air -> Flotation) ---
+            {cite: "Kaur et al. (2026)", title: "Microflotation of microplastics using novel imaging", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Phengsaart et al. (2025)", title: "Review of nanobubble flotation for plastics", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Feng et al. (2025)", title: "Cation-bridging flotation of biofilm-MPs", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Yuan et al. (2025)", title: "Microplastic fiber attachment to bubbles", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Seo et al. (2026)", title: "MNB-Mini-Hydrocyclone for separation", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "De Somer et al. (2024)", title: "DAF for PVC/PE/PP removal", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Jia et al. (2024)", title: "NB flotation for sub-10 um MPs", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Wang et al. (2021)", title: "Posi-DAF with PDADMAC", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Wang et al. (2021)", title: "Selective coating with Fe3O4", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Wang et al. (2022)", title: "MNBs + Microbubbles enrichment", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Wang et al. (2022)", title: "Solar optothermal bubble fusion", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Wang et al. (2023)", title: "Selective hydrophilization via Ferrate", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Zhou et al. (2025)", title: "Plasma aging and bubble entrapment", tags: ["Oxygen", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Zhu et al. (2022)", title: "Modified DAF for ARGs/MPs", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Yuan et al. (2022, 2024)", title: "Hydrocyclone-MNB separation", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Zhang et al. (2021, 2022)", title: "Froth flotation / PVC separation", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Wu et al. (2022)", title: "Flotation of eye-glass polishing waste", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Jiang et al. (2021, 2022, 2023)", title: "Series of Al-coating/Aging flotation studies", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Kharraz et al. (2024)", title: "NB Flotation in marine water", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Esfandiari et al. (2021)", title: "DAF for PE MPs in greywater", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Brüggemann et al. (2023)", title: "Foam flotation with surfactants", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Grob et al. (2021)", title: "Hydrocyclone extraction of rubber", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Feilin et al. (2022)", title: "Ionized air flotation", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Julapong et al. (2022)", title: "Agglomeration flotation with kerosene", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Saczek et al. (2024)", title: "Vegetable oil capture", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Wenzel et al. (2022)", title: "Green sample prep (uSEP)", tags: ["Air / Inert", "Flotation & Separation", "Microplastics Removal"]},
+            {cite: "Zhao et al. (2024)", title: "Laundry wastewater pilot", tags: ["Nitrogen", "Flotation & Separation", "Microplastics Removal"]},
+
+            // --- TRANSPORT & BEHAVIOR ---
+            {cite: "Zhang et al. (2024, 2025)", title: "Transport in porous media (Straining/DLVO)", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Bai et al. (2023)", title: "Transport in Silt/Kaolinite", tags: ["Oxygen", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Borsky et al. (2024)", title: "NB Transport & Zeta potential", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Cao et al. (2025)", title: "Microfluidic deposition analysis", tags: ["Oxygen", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Ameen et al. (2024)", title: "Fragmented MP transport", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Aminzadeh et al. (2025)", title: "Hydraulic conductivity reduction", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Cai et al. (2026)", title: "Nanoplastic transport with fertilizer", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Dong et al. (2022)", title: "Sliding/Rolling of FMPs", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "He et al. (2021, 2023)", title: "Bacteria-facilitated transport", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Li et al. (2021, 2023, 2024)", title: "Seawater intrusion/Freeze-thaw effects", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Luo et al. (2024)", title: "Review of vertical migration", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Ma et al. (2025)", title: "Functional group effects (NH2/COOH)", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Masry et al. (2021)", title: "Bubble bursting transfer", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Mensah et al. (2024)", title: "NB shuttling of nanoplastics", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Moeck et al. (2023)", title: "Pesticide sorption on MPs", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Pacaphol et al. (2024)", title: "TEOS sol-gel capture", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Park et al. (2023)", title: "Rainfall effects on MP transport", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Qiu et al. (2025)", title: "Machine learning for aged MPs", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Rong et al. (2022)", title: "Fertilizer/Humic Acid effects", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Soltani Tehrani et al. (2025)", title: "Rainfall intensity effects", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Wang (Huan) et al. (2024)", title: "Clogging risk in recharge", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Wang (Zheng) et al. (2024)", title: "Mobilization of MPs by NBs", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Ye et al. (2022)", title: "DLVO modeling of PSNPs", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+            {cite: "Yu et al. (2021)", title: "Review of subsurface transport", tags: ["Air / Inert", "Transport & Behavior", "Groundwater & Soil"]},
+
+            // --- PHARMA & AOP ---
+            {cite: "Ye et al. (2026)", title: "Electro-peroxone MNBs for mixtures", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Li et al. (2025)", title: "O3-MNBs for Nitrobenzene (1O2)", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Hu et al. (2023)", title: "Pilot scale O3-MNB for Phenol", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Hu et al. (2025)", title: "Field remediation of Benzene/TPH", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Groundwater & Soil"]},
+            {cite: "Ji et al. (2026)", title: "Pilot O3-MNB + GAC for drinking water", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Zhang et al. (2024)", title: "Electro-peroxone for hospital WW", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Cai et al. (2026)", title: "Catalytic ozonation for SMX", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Ren et al. (2026)", title: "Catalytic ceramic membrane (ROC)", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Shen et al. (2023, 2024)", title: "O3-MNB for Toluene/Groundwater", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Groundwater & Soil"]},
+            {cite: "Shen et al. (2025)", title: "In-situ GAC regeneration", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Wang (Bangguo) et al. (2024)", title: "O2-NBs for Rhodamine B", tags: ["Oxygen", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Liang et al. (2025)", title: "Plasma pilot for high-salt dye", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Liu et al. (2025)", title: "Sulfadiazine removal (1O2)", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Zhao et al. (2024)", title: "Tetracycline removal & toxicity", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Koundle et al. (2025)", title: "Green Rit Dye degradation", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Xu et al. (2025)", title: "Non-targeted analysis of ECs", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Wang (Cong) et al. (2025)", title: "DOM removal in CSO", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Wang (Yan) et al. (2026)", title: "Doxycycline with optimized venturi", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Aluthgun Hewage et al. (2021)", title: "Sediment remediation (Cr/PAHs)", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Groundwater & Soil"]},
+            {cite: "Jabesa et al. (2021)", title: "DMSO degradation with H2O2", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Jothinathan et al. (2021, 2022)", title: "Petrochemical/Phenolic WW", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Takahashi et al. (2023)", title: "PVA mineralization", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Zhu et al. (2024)", title: "Algae/Odor removal in Taihu", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Ag, Aqua & Rivers"]},
+            {cite: "Zheng et al. (2015)", title: "Acrylic fiber wastewater", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Wan et al. (2020)", title: "Plasticizer wastewater", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Lu et al. (2026)", title: "Lignin degradation optimization", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Lu et al. (2025)", title: "Cold plasma for micropollutants", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Saedi et al. (2024, 2025)", title: "Plasma for Methyl Orange/Antibiotics", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Niu et al. (2025)", title: "Bisphenols with Persulfate", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "He et al. (2025)", title: "Indole removal (Fenton)", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Li et al. (2025)", title: "BPS removal (Fe/Oxalate)", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Wu et al. (2026)", title: "Lead-Zinc WW (Fenton)", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Ye et al. (2024, 2025)", title: "Arsenic/TC removal with MOF/Catalyst", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Wang (Yulan) et al. (2024)", title: "Gaseous VOCs (Spray)", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Zheng et al. (2025)", title: "VOCs absorption (Acetone/Xylene)", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+            {cite: "Ci et al. (2025, 2026)", title: "B. cereus disinfection (UV synergy)", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Pharmas & Micropollutants"]},
+            {cite: "Han et al. (2025)", title: "PAH repair with surfactant", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Groundwater & Soil"]},
+            {cite: "Yang et al. (2023)", title: "Printing & Dyeing WW (HAP)", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Industrial Wastewater"]},
+
+            // --- BIOSTIMULATION ---
+            {cite: "Bai et al. (2025)", title: "Groundwater Circulation Wells (Field)", tags: ["Oxygen", "Biostimulation & Aeration", "Groundwater & Soil"]},
+            {cite: "Wang (Fangshu) et al. (2026)", title: "River Remediation (Field)", tags: ["Air / Inert", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Nsenga kumwimba et al. (2025)", title: "Partial Nitrification (Sewage)", tags: ["Oxygen", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Yao et al. (2021)", title: "Partial Nitrification (High OTE)", tags: ["Air / Inert", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "He et al. (2026)", title: "Phenol degradation (Bacteria)", tags: ["Air / Inert", "Biostimulation & Aeration", "Industrial Wastewater"]},
+            {cite: "Xiang et al. (2024)", title: "Coking wastewater (Biofilm)", tags: ["Air / Inert", "Biostimulation & Aeration", "Industrial Wastewater"]},
+            {cite: "Zhang et al. (2025)", title: "Chlorobenzene biodegradation", tags: ["Air / Inert", "Biostimulation & Aeration", "Industrial Wastewater"]},
+            {cite: "Zhou et al. (2024)", title: "Anaerobic Digestion + Ozone", tags: ["Ozone (AOP)", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Suriasni et al. (2025)", title: "MBBR for Aquaculture (RAS)", tags: ["Air / Inert", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Yang et al. (2024)", title: "Shrimp wastewater + Microalgae", tags: ["Ozone (AOP)", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Jing et al. (2025)", title: "Immobilized Chlorella for Ofloxacin", tags: ["Air / Inert", "Biostimulation & Aeration", "Groundwater & Soil"]},
+            {cite: "Zhu et al. (2025)", title: "Immobilized Chlorella for Antibiotics", tags: ["Air / Inert", "Biostimulation & Aeration", "Groundwater & Soil"]},
+            {cite: "Malletzidou et al. (2025)", title: "Microalgae for Heavy Metals", tags: ["Air / Inert", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Kamei et al. (2023)", title: "H2-based Denitrification", tags: ["Hydrogen", "Biostimulation & Aeration", "Groundwater & Soil"]},
+            {cite: "Bao et al. (2024)", title: "H2-NBs protect Mitochondria", tags: ["Hydrogen", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Guo et al. (2025)", title: "H2-NBs for Cd-stress in plants", tags: ["Hydrogen", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Hou et al. (2026)", title: "Piggery manure treatment", tags: ["Air / Inert", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Chen et al. (2022)", title: "Two-stage TCE remediation", tags: ["Ozone (AOP)", "Biostimulation & Aeration", "Groundwater & Soil"]},
+            {cite: "Lyu et al. (2023)", title: "CW-MFC for Livestock WW", tags: ["Air / Inert", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Morales-Mendoza et al. (2023)", title: "Fungal remediation of Arsenic", tags: ["Air / Inert", "Biostimulation & Aeration", "Groundwater & Soil"]},
+            {cite: "Yan et al. (2023)", title: "Phytoremediation of Cd", tags: ["Air / Inert", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Huang et al. (2023)", title: "Arsenic uptake in Rice", tags: ["Oxygen", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Ueda et al. (2022)", title: "Paddy field turbidity control", tags: ["Air / Inert", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+            {cite: "Senthilkumar et al. (2018)", title: "Fish growth/Seed germination", tags: ["Air / Inert", "Biostimulation & Aeration", "Ag, Aqua & Rivers"]},
+
+            // --- MEMBRANE & SCRUBBING ---
+            {cite: "Alvarez Sosa et al. (2025)", title: "CO2 Nucleation for Biofouling", tags: ["CO2", "Nucleation & Acidification", "Membrane Fouling Control"]},
+            {cite: "Liu et al. (2025)", title: "O3-MNB Backwash (Ceramic)", tags: ["Ozone (AOP)", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+            {cite: "Mo et al. (2024)", title: "O3-MNB vs Organic fouling", tags: ["Ozone (AOP)", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+            {cite: "Lu et al. (2025)", title: "Reduced NaClO dosage", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+            {cite: "Son et al. (2025)", title: "Submerged NF cleaning", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+            {cite: "Mwanga et al. (2024)", title: "Intermittent MNB release", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+            {cite: "Hashimoto et al. (2022)", title: "Oil fouling jack-up", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+            {cite: "Chung et al. (2023)", title: "Palm oil/Milk fouling", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+            {cite: "Rezvani Mahmouee et al. (2023)", title: "Colloidal silica in RO", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+            {cite: "Yun et al. (2024)", title: "In-situ H2 cleaning (Ni foam)", tags: ["Hydrogen", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+            {cite: "Yan et al. (2025)", title: "In-situ O2 for Gypsum scale", tags: ["Oxygen", "Nucleation & Acidification", "Membrane Fouling Control"]},
+            {cite: "Dun et al. (2024)", title: "Inorganic scaling control", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+            {cite: "Duan et al. (2024)", title: "Catalytic membrane MNB collapse", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+            {cite: "Zhang et al. (2025)", title: "Acetochlor/Fouling (Fe/PS)", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+            {cite: "Liu et al. (2025)", title: "Biogas slurry UF", tags: ["Oxygen", "Physical Scrubbing / Shear", "Membrane Fouling Control"]},
+
+            // --- MINERALS ---
+            {cite: "Li et al. (2026)", title: "Pilot TMFC for Coal", tags: ["Air / Inert", "Flotation & Separation", "Mineral & Fines Separation"]},
+            {cite: "Li et al. (2025)", title: "TMFC Lab study", tags: ["Air / Inert", "Flotation & Separation", "Mineral & Fines Separation"]},
+            {cite: "Rubio et al. (2024)", title: "Amine-coated NBs for Quartz", tags: ["Air / Inert", "Flotation & Separation", "Mineral & Fines Separation"]},
+            {cite: "Qiao et al. (2025)", title: "Clay coating removal (Coal)", tags: ["Air / Inert", "Flotation & Separation", "Mineral & Fines Separation"]},
+            {cite: "Ma et al. (2025)", title: "Fly ash unburned carbon", tags: ["Air / Inert", "Flotation & Separation", "Mineral & Fines Separation"]},
+            {cite: "Xie et al. (2025)", title: "Fly ash decarburization", tags: ["Air / Inert", "Flotation & Separation", "Mineral & Fines Separation"]},
+            {cite: "Li et al. (2024)", title: "Ultrafine Graphite", tags: ["Air / Inert", "Flotation & Separation", "Mineral & Fines Separation"]},
+            {cite: "Li et al. (2022)", title: "Silica bubble frosting", tags: ["Air / Inert", "Flotation & Separation", "Mineral & Fines Separation"]},
+            {cite: "Feng et al. (2024)", title: "Butyl xanthate degradation", tags: ["Air / Inert", "Flotation & Separation", "Mineral & Fines Separation"]},
+            {cite: "Gu et al. (2026)", title: "Ethyl xanthate degradation", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Mineral & Fines Separation"]},
+            {cite: "Diniz et al. (2023)", title: "Iron ore tailings filtration", tags: ["Air / Inert", "Flotation & Separation", "Mineral & Fines Separation"]},
+            {cite: "Zeng et al. (2025)", title: "Apatite flotation", tags: ["Air / Inert", "Flotation & Separation", "Mineral & Fines Separation"]},
+            {cite: "Wang et al. (2023)", title: "Vanadium/Tungsten extraction", tags: ["Air / Inert", "Flotation & Separation", "Mineral & Fines Separation"]},
+            {cite: "Chen et al. (2025)", title: "Uranium tribocatalysis", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Mineral & Fines Separation"]},
+            {cite: "Zhang et al. (2026)", title: "Uranium tribo-piezocatalysis", tags: ["Oxygen", "Physical Scrubbing / Shear", "Mineral & Fines Separation"]},
+
+            // --- OIL & ENERGY ---
+            {cite: "Shim et al. (2025)", title: "Oil Sands Process Water (IGF)", tags: ["Air / Inert", "Flotation & Separation", "Oil & Energy Recovery"]},
+            {cite: "Xiang et al. (2025)", title: "In-situ H2 for emulsions", tags: ["Hydrogen", "Physical Scrubbing / Shear", "Oil & Energy Recovery"]},
+            {cite: "Wang et al. (2023)", title: "Condensate vapor bubbles", tags: ["Air / Inert", "Flotation & Separation", "Oil & Energy Recovery"]},
+            {cite: "Bello et al. (2024)", title: "CO2 Foam for EOR", tags: ["CO2", "Nucleation & Acidification", "Oil & Energy Recovery"]},
+            {cite: "Li et al. (2024)", title: "CO2 MB vs NB for EOR", tags: ["CO2", "Nucleation & Acidification", "Oil & Energy Recovery"]},
+            {cite: "Wen et al. (2024)", title: "CO2 Foam Stability (Salinity)", tags: ["CO2", "Nucleation & Acidification", "Oil & Energy Recovery"]},
+            {cite: "Taman et al. (2025)", title: "H2/N2 NBs for EOR", tags: ["Nitrogen", "Nucleation & Acidification", "Oil & Energy Recovery"]},
+            {cite: "Molaei et al. (2025)", title: "Conformance control", tags: ["Air / Inert", "Flotation & Separation", "Oil & Energy Recovery"]},
+            {cite: "Sun et al. (2025)", title: "Oil-resistant foam", tags: ["Nitrogen", "Nucleation & Acidification", "Oil & Energy Recovery"]},
+            {cite: "Zhao et al. (2026)", title: "Marine oil spill (Char)", tags: ["Air / Inert", "Flotation & Separation", "Oil & Energy Recovery"]},
+            {cite: "Fukami et al. (2022)", title: "Cutting fluid iron particles", tags: ["Air / Inert", "Flotation & Separation", "Oil & Energy Recovery"]},
+            {cite: "Chen et al. (2023)", title: "Diesel Soil Washing (Electrolysis)", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Oil & Energy Recovery"]},
+            {cite: "Pang et al. (2024)", title: "O3-NBs for Diesel Soil", tags: ["Ozone (AOP)", "Chemical Oxidation (ROS)", "Oil & Energy Recovery"]},
+            {cite: "Ho et al. (2023)", title: "Electrolytic TPH remediation", tags: ["Air / Inert", "Chemical Oxidation (ROS)", "Oil & Energy Recovery"]},
+            {cite: "Zhang et al. (2018)", title: "Aliphatic Hydrocarbons (Baseline)", tags: ["Air / Inert", "Transport & Behavior", "Oil & Energy Recovery"]},
+
+            // --- FUNDAMENTALS ---
+            {cite: "Chen et al. (2023)", title: "Tableware cleaning", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Fundamentals & Surface"]},
+            {cite: "Woo et al. (2025)", title: "Surface oil cleaning (Jet)", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Fundamentals & Surface"]},
+            {cite: "Li et al. (2023)", title: "Silicone oil peel-off", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Fundamentals & Surface"]},
+            {cite: "Rodriguez et al. (2025)", title: "Milk fouling thermal resistance", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Fundamentals & Surface"]},
+            {cite: "Zhou et al. (2025)", title: "Washing machine stain removal", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Fundamentals & Surface"]},
+            {cite: "Shen et al. (2025)", title: "Phosphorus fouling inhibition", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Fundamentals & Surface"]},
+            {cite: "Tegladza et al. (2023)", title: "Review of crystallization", tags: ["CO2", "Nucleation & Acidification", "Fundamentals & Surface"]},
+            {cite: "Wang et al. (2023)", title: "Coral aggregate cleaning (CO2)", tags: ["CO2", "Nucleation & Acidification", "Fundamentals & Surface"]},
+            {cite: "Zhang et al. (2023)", title: "Soil heavy metal desorption (CO2)", tags: ["CO2", "Nucleation & Acidification", "Groundwater & Soil"]},
+            {cite: "Ou et al. (2024)", title: "Soil washing (EDTA+Tween)", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Groundwater & Soil"]},
+            {cite: "Kim et al. (2024)", title: "Soil washing ejector", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Groundwater & Soil"]},
+            {cite: "Nakahara et al. (2024)", title: "Nuclear decon (Co/Cs)", tags: ["Nitrogen", "Physical Scrubbing / Shear", "Industrial Wastewater"]},
+            {cite: "Tantikhajorngosol et al. (2024)", title: "Biogas upgrading (CO2 removal)", tags: ["CO2", "Physical Scrubbing / Shear", "Industrial Wastewater"]},
+            {cite: "Niazmehr et al. (2025)", title: "Disulfide removal (LPG)", tags: ["Air / Inert", "Flotation & Separation", "Industrial Wastewater"]},
+            {cite: "Favvas et al. (2021)", title: "Review of Stability", tags: ["Air / Inert", "Transport & Behavior", "Fundamentals & Surface"]},
+            {cite: "Soyluoglu et al. (2023)", title: "Ozone NB Stability", tags: ["Ozone (AOP)", "Transport & Behavior", "Fundamentals & Surface"]},
+            {cite: "Paknahad et al. (2024)", title: "Microfluidic shrinkage", tags: ["Air / Inert", "Transport & Behavior", "Fundamentals & Surface"]},
+            {cite: "Guan et al. (2023)", title: "Surface Nanobubbles (AFM)", tags: ["Air / Inert", "Transport & Behavior", "Fundamentals & Surface"]},
+            {cite: "Ren et al. (2024)", title: "Cavitation-NB interaction", tags: ["Air / Inert", "Transport & Behavior", "Fundamentals & Surface"]},
+            {cite: "Pandur et al. (2023)", title: "Optical tweezers (Bacteria)", tags: ["Air / Inert", "Physical Scrubbing / Shear", "Fundamentals & Surface"]},
+            {cite: "Xie et al. (2021)", title: "Organic solvent bubbles", tags: ["Nitrogen", "Transport & Behavior", "Fundamentals & Surface"]},
+            {cite: "Su et al. (2022)", title: "MD Sim of N2 adsorption", tags: ["Nitrogen", "Transport & Behavior", "Fundamentals & Surface"]},
+            {cite: "Ning et al. (2024)", title: "Microfluidic T-junction", tags: ["Air / Inert", "Transport & Behavior", "Fundamentals & Surface"]},
+            {cite: "Zhou et al. (2025)", title: "Venturi optimization", tags: ["Air / Inert", "Transport & Behavior", "Fundamentals & Surface"]},
+            {cite: "Wu et al. (2022)", title: "Swirling Venturi optimization", tags: ["Air / Inert", "Transport & Behavior", "Fundamentals & Surface"]},
+            {cite: "Maeda et al. (2015)", title: "Generation mechanisms", tags: ["Air / Inert", "Transport & Behavior", "Fundamentals & Surface"]},
+            {cite: "Lee et al. (2022)", title: "Bulk NB generation", tags: ["Air / Inert", "Transport & Behavior", "Fundamentals & Surface"]}
+        ];
+
+        // Update Header Count
+        document.getElementById('total-count').innerText = `(n=${papersDb.length})`;
+
+        // --- 2. Dynamic Sankey Data Calculation ---
+
+        const labels = [
+            // Source Nodes (0-5)
+            "Air / Inert", "Ozone (AOP)", "Oxygen", "CO2", "Hydrogen", "Nitrogen",
+            
+            // Mechanism Nodes (6-11)
+            "Flotation & Separation", "Chemical Oxidation (ROS)", "Biostimulation & Aeration", 
+            "Physical Scrubbing / Shear", "Transport & Behavior", "Nucleation & Acidification",
+            
+            // Application Nodes (12-20)
+            "Microplastics Removal", "Pharmas & Micropollutants", "Industrial Wastewater", 
+            "Groundwater & Soil", "Membrane Fouling Control", "Mineral & Fines Separation", 
+            "Ag, Aqua & Rivers", "Oil & Energy Recovery", "Fundamentals & Surface"
+        ];
+
+        const colors = [
+            "#A9A9A9", "#800080", "#0000FF", "#008000", "#FF0000", "#C0C0C0", // Gases
+            "#FF00FF", "#FFA500", "#00FFFF", "#A52A2A", "#708090", "#008080", // Mechanisms
+            "#E6E6FA", "#F5F5DC", "#F0FFFF", "#F0FFF0", "#FFF0F5", "#F5FFFA", "#F0F8FF", "#FAEBD7", "#DCDCDC" // Apps
+        ];
+
+        // Create a mapping from Label string to Index
+        const labelMap = {};
+        labels.forEach((l, i) => labelMap[l] = i);
+
+        // Calculate Flows
+        // Key format: "sourceIndex,targetIndex"
+        const flowCounts = {};
+        const nodeIns = new Array(labels.length).fill(0);
+        const nodeOuts = new Array(labels.length).fill(0);
+
+        papersDb.forEach(paper => {
+            // tag[0] = Source, tag[1] = Mech, tag[2] = App
+            const srcIdx = labelMap[paper.tags[0]];
+            const mechIdx = labelMap[paper.tags[1]];
+            const appIdx = labelMap[paper.tags[2]];
+
+            if (srcIdx !== undefined && mechIdx !== undefined) {
+                const linkKey = `${srcIdx},${mechIdx}`;
+                flowCounts[linkKey] = (flowCounts[linkKey] || 0) + 1;
+                nodeOuts[srcIdx]++;
+                nodeIns[mechIdx]++;
+            }
+
+            if (mechIdx !== undefined && appIdx !== undefined) {
+                const linkKey = `${mechIdx},${appIdx}`;
+                flowCounts[linkKey] = (flowCounts[linkKey] || 0) + 1;
+                nodeOuts[mechIdx]++;
+                nodeIns[appIdx]++;
+            }
+        });
+
+        // Add Counts to Labels
+        const labelsWithCounts = labels.map((label, i) => {
+            const count = Math.max(nodeIns[i], nodeOuts[i]);
+            return `${label} (${count})`;
+        });
+
+        // Convert Counts to Arrays for Plotly
+        const source_indices = [];
+        const target_indices = [];
+        const values = [];
+
+        Object.keys(flowCounts).forEach(key => {
+            const [s, t] = key.split(',').map(Number);
+            source_indices.push(s);
+            target_indices.push(t);
+            values.push(flowCounts[key]);
+        });
+
+        const data = {
+            type: "sankey",
+            orientation: "h",
+            node: {
+                pad: 15,
+                thickness: 20,
+                line: {
+                    color: "black",
+                    width: 0.5
+                },
+                label: labelsWithCounts, // Use labels with counts
+                color: colors
+            },
+            link: {
+                source: source_indices,
+                target: target_indices,
+                value: values
+            }
+        };
+
+        const layout = {
+            margin: { l: 20, r: 20, t: 20, b: 20 },
+            font: { size: 11 },
+            autosize: true
+        };
+
+        // --- 3. Render Chart ---
+
+        Plotly.newPlot('sankey-chart', [data], layout, {responsive: true});
+
+        // --- 4. Interactive Logic ---
+
+        const plotElement = document.getElementById('sankey-chart');
+        const tableBody = document.getElementById('table-body');
+        const tableTitle = document.getElementById('table-title');
+        const countBadge = document.getElementById('count-badge');
+
+        plotElement.on('plotly_click', function(data) {
+            let filteredPapers = [];
+            let clickLabel = "";
+
+            if (data.points[0].source !== undefined) {
+                // Clicked a LINK
+                const sourceIndex = data.points[0].source.index;
+                const targetIndex = data.points[0].target.index;
+                // Note: labelsWithCounts has the count, we need the original label to filter
+                // However, the node object in data.points has 'label' which is the display text.
+                // We can just rely on the fact that we map indices correctly.
+                const sourceLabel = labels[sourceIndex]; 
+                const targetLabel = labels[targetIndex];
+
+                clickLabel = `${sourceLabel} &rarr; ${targetLabel}`;
+                
+                // Filter: Paper must have BOTH source AND target in tags
+                filteredPapers = papersDb.filter(p => 
+                    p.tags.includes(sourceLabel) && p.tags.includes(targetLabel)
+                );
+
+            } else {
+                // Clicked a NODE
+                const nodeIndex = data.points[0].index;
+                clickLabel = labels[nodeIndex]; // Use original label for filtering
+
+                // Filter: Paper must have THIS label in tags
+                filteredPapers = papersDb.filter(p => p.tags.includes(clickLabel));
+            }
+
+            renderTable(clickLabel, filteredPapers);
+        });
+
+        function renderTable(label, papers) {
+            tableTitle.innerHTML = `Papers for: <span class="text-blue-600">${label}</span>`;
+            countBadge.innerText = papers.length;
+            countBadge.classList.remove('hidden');
+            tableBody.innerHTML = ""; // Clear existing
+
+            if (papers.length === 0) {
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="2" class="px-6 py-8 text-center text-gray-500">
+                            No specific papers found for this exact path in the dataset.
+                            <br><span class="text-xs text-gray-400">Try clicking a broader category node.</span>
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            papers.forEach(p => {
+                const row = `
+                    <tr class="hover:bg-blue-50 transition-colors border-b border-gray-100 last:border-0">
+                        <td class="px-4 py-3 font-medium text-gray-900 whitespace-nowrap align-top">${p.cite}</td>
+                        <td class="px-4 py-3 align-top">
+                            <div class="font-medium text-gray-800">${p.title}</div>
+                            <div class="mt-1 flex flex-wrap gap-1">
+                                ${p.tags.map(t => `<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-800">${t}</span>`).join('')}
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                tableBody.innerHTML += row;
+            });
+        }
+        
+        // Fullscreen Toggle Function
+        function toggleFullScreen() {
+            const elem = document.getElementById("chart-container");
+            const btn = document.getElementById("fullscreen-btn");
+            
+            if (!document.fullscreenElement) {
+                elem.requestFullscreen().catch(err => {
+                    alert(`Error attempting to enable fullscreen mode: ${err.message} (${err.name})`);
+                });
+                btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>`;
+                btn.title = "Exit Fullscreen";
+            } else {
+                document.exitFullscreen();
+                btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 4l-5-5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg>`;
+                btn.title = "Toggle Fullscreen";
+            }
+        }
+        
+        // Handle Fullscreen Change Event for ESC key
+        document.addEventListener('fullscreenchange', () => {
+            const btn = document.getElementById("fullscreen-btn");
+             if (!document.fullscreenElement) {
+                btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 4l-5-5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg>`;
+                btn.title = "Toggle Fullscreen";
+             }
+        });
+        
+        // Resize handler
+        window.onresize = function() {
+            Plotly.Plots.resize(plotElement);
+        };
+    </script>
+</body>
+</html>
